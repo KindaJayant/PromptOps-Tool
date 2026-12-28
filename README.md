@@ -254,3 +254,11 @@ The next step is not to turn PromptOps into a random prompt CRUD app. The strong
 - eventually, agent-step visibility
 
 That keeps the product coherent and makes it a stronger systems project.
+
+## Reproduce the release decision
+
+The homepage uses saved synthetic outputs and makes no registry calls. Switch versions to compare a duplicate-charge error against a corrected result. The shared workspace is a prototype without user isolation. Use synthetic inputs only.
+
+Each evaluation writes its rows in one transaction with a common timestamp. Only the latest batch qualifies. It must cover each current test ID exactly once and contain no provider failures. Re-run older fragmented batches and both sides after a suite change. Rollback creates an untagged draft. A regression greater than ten percentage points requires an explicit override. Timestamp collisions invalidate duplicate batches. Concurrent promotions still need database serialization before team use.
+
+From backend, install requirements and pytest, then run python -m pytest test_gate.py. The fixture uses in-memory SQLite and mocked providers.

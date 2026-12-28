@@ -96,8 +96,23 @@ def get_version(version_id: int, db: Session = Depends(get_db)):
     return db_version
 
 
+def latest_suite(version):
+    """Only a full batch against today's immutable test case IDs is comparable."""
+    history = version.test_runs
+    if not history:
+        return []
+    timestamp = max(row.ran_at for row in history)
+    batch = [row for row in history if row.ran_at == timestamp]
+    expected = sorted(case.id for case in version.prompt.test_cases)
+    if sorted(row.test_case_id for row in batch) != expected:
+        return []
+    if any(row.reasoning == "Test run failed due to LLM error." for row in batch):
+        return []
+    return batch
+
+
 def get_version_pass_rate(version: models.PromptVersion) -> Optional[float]:
-    runs = version.test_runs or []
+    runs = latest_suite(version)
     if not runs:
         return None
     passed_count = sum(1 for run in runs if run.passed)
@@ -133,8 +148,13 @@ def update_tag(version_id: int, tag_data: schemas.TagUpdate, db: Session = Depen
 
         if baseline_version:
             baseline_pass_rate = get_version_pass_rate(baseline_version)
-            if baseline_pass_rate is not None:
-                pass_rate_drop = baseline_pass_rate - candidate_pass_rate
+            if baseline_pass_rate is None:
+                raise HTTPException(status_code=409, detail={
+                    "code": "production_eval_required",
+                    "message": "Re-run the current production version on the same suite first.",
+                })
+            else:
+                pass_rate_drop = round(baseline_pass_rate - candidate_pass_rate, 12)
                 if pass_rate_drop > PRODUCTION_PASS_RATE_DROP_THRESHOLD and not tag_data.force:
                     raise HTTPException(
                         status_code=409,
@@ -196,7 +216,7 @@ def rollback_version(version_id: int, db: Session = Depends(get_db)):
         version_number=next_num,
         content=target_version.content,
         commit_message=f"Rollback to v{target_version.version_number}",
-        tag=target_version.tag
+        tag=None
     )
     db.add(new_version)
     db.commit()
@@ -305,7 +325,7 @@ async def run_single_test(tc: models.TestCase, version_content: str, version_id:
         db_run = models.TestRun(
             prompt_version_id=version_id,
             test_case_id=tc.id,
-            actual_output=f"Error: {str(e)}",
+            actual_output="Provider unavailable",
             score=0.0,
             reasoning="Test run failed due to LLM error.",
             passed=False
@@ -328,7 +348,9 @@ async def run_tests(version_id: int, db: Session = Depends(get_db)):
     
     results = []
     passed_count = 0
+    batch_time = datetime.utcnow()
     for db_run, passed in run_output:
+        db_run.ran_at = batch_time
         db.add(db_run)
         results.append(db_run)
         if passed:
@@ -360,7 +382,7 @@ def get_test_case_matrix(prompt_id: int, db: Session = Depends(get_db)):
         version_results = []
         for version in versions:
             matching_runs = [
-                run for run in version.test_runs
+                run for run in latest_suite(version)
                 if run.test_case_id == test_case.id
             ]
             if not matching_runs:
@@ -396,7 +418,7 @@ def get_analytics(prompt_id: int, db: Session = Depends(get_db)):
     
     version_stats = []
     for version in db_prompt.versions:
-        runs = version.test_runs
+        runs = latest_suite(version)
         if not runs:
             version_stats.append({
                 "version_id": version.id,
