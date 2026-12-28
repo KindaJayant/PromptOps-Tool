@@ -55,7 +55,7 @@ async def _generate_text(prompt: str):
         for attempt in range(MAX_RETRIES):
             response = await client.post(
                 url,
-                params={"key": GEMINI_API_KEY},
+                headers={"x-goog-api-key": GEMINI_API_KEY},
                 json=payload,
             )
 
