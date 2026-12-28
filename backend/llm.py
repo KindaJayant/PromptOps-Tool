@@ -5,7 +5,9 @@ import random
 
 import httpx
 from dotenv import load_dotenv
-from jinja2 import Template
+from jinja2.sandbox import ImmutableSandboxedEnvironment
+
+Template = ImmutableSandboxedEnvironment().from_string
 
 load_dotenv()
 

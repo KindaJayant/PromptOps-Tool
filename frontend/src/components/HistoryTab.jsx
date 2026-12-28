@@ -135,7 +135,7 @@ const HistoryTab = ({ prompt, analytics, onRollback, onSelectForDiff, selectedFo
                         <span>{stat.total_runs} eval records</span>
                       </>
                     ) : (
-                      <span>No evals run on this version yet</span>
+                      <span>Run the complete current suite to compare</span>
                     )}
                   </div>
                 </div>
